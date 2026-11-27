@@ -1,0 +1,1654 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>3D Zombi Hayatta Kalma - Uzak Uzun Mağara & Boss Sonrası Açılış</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-user-select: none; touch-action: none; }
+    html, body {
+      width: 100%; height: 100%; overflow: hidden;
+      background: #0b1220; font-family: 'Segoe UI', system-ui, -apple-system, sans-serif; color: #fff;
+    }
+    #glCanvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; z-index: 1; }
+
+    /* Üst Yatay HUD */
+    #topHud {
+      position: fixed; top: max(8px, env(safe-area-inset-top)); left: max(10px, env(safe-area-inset-left));
+      right: max(10px, env(safe-area-inset-right)); z-index: 10;
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px;
+      pointer-events: none;
+    }
+    .hud-group {
+      display: flex; align-items: center; gap: 6px;
+      background: rgba(12, 18, 30, 0.78); backdrop-filter: blur(6px);
+      border: 1px solid rgba(255,255,255,0.14); border-radius: 12px;
+      padding: 5px 10px; font-size: 12px; font-weight: 600;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.35);
+    }
+    .bar-wrap { width: 52px; height: 8px; background: rgba(255,255,255,0.16); border-radius: 99px; overflow: hidden; }
+    .bar-fill { height: 100%; transition: width 0.15s ease; }
+    #hpFill { background: linear-gradient(90deg, #ef4444, #f87171); width: 100%; }
+    #hungerFill { background: linear-gradient(90deg, #f59e0b, #fbbf24); width: 100%; }
+    #fireFill { background: linear-gradient(90deg, #ea580c, #fde047); width: 85%; }
+
+    /* Boss Can Çubuğu */
+    #bossHud {
+      display: none; position: fixed; top: 48px; left: 50%; transform: translateX(-50%);
+      z-index: 13; width: min(380px, 84vw); background: rgba(25, 8, 12, 0.88);
+      border: 1px solid rgba(248, 113, 113, 0.7); border-radius: 12px;
+      padding: 6px 12px; pointer-events: none;
+    }
+    #bossHud.active { display: block; }
+    .boss-label { font-size: 11px; font-weight: 800; color: #fca5a5; margin-bottom: 4px; text-align: center; }
+    .boss-bar-bg { width: 100%; height: 10px; background: rgba(255,255,255,0.14); border-radius: 99px; overflow: hidden; }
+    #bossFill { width: 100%; height: 100%; background: linear-gradient(90deg, #dc2626, #f97316); transition: width 0.12s; }
+
+    #bannerMsg {
+      position: fixed; top: 82px; left: 50%; transform: translateX(-50%); z-index: 12;
+      background: rgba(15, 23, 42, 0.92); border: 1px solid rgba(250, 204, 21, 0.5);
+      color: #fef08a; padding: 6px 14px; border-radius: 999px; font-size: 12px; font-weight: 700;
+      pointer-events: none; opacity: 0; transition: opacity 0.25s; text-align: center; max-width: 92vw;
+    }
+    #bannerMsg.show { opacity: 1; }
+
+    /* Nişangah */
+    #crosshair {
+      position: fixed; top: 50%; left: 50%; width: 14px; height: 14px;
+      transform: translate(-50%, -50%); z-index: 8; pointer-events: none; opacity: 0.78;
+    }
+    #crosshair::before, #crosshair::after {
+      content: ''; position: absolute; background: rgba(255,255,255,0.85); border-radius: 2px;
+    }
+    #crosshair::before { top: 6px; left: 0; width: 14px; height: 2px; }
+    #crosshair::after { left: 6px; top: 0; width: 2px; height: 14px; }
+
+    /* Masa Üretim & Av Paneli */
+    #tableModal {
+      display: none; position: fixed; inset: 0; z-index: 25;
+      background: rgba(5, 10, 20, 0.78); backdrop-filter: blur(4px);
+      align-items: center; justify-content: center; padding: 14px;
+    }
+    #tableModal.open { display: flex; }
+    .modal-card {
+      width: 100%; max-width: 440px; background: #111827;
+      border: 1px solid rgba(251, 191, 36, 0.45); border-radius: 16px;
+      padding: 14px; box-shadow: 0 12px 32px rgba(0,0,0,0.6);
+    }
+    .modal-head {
+      display: flex; align-items: center; justify-content: space-between;
+      margin-bottom: 10px; border-bottom: 1px solid rgba(255,255,255,0.1); padding-bottom: 8px;
+    }
+    .modal-head h3 { font-size: 15px; color: #fde047; }
+    .close-btn {
+      background: rgba(255,255,255,0.12); border: none; color: #fff;
+      width: 28px; height: 28px; border-radius: 8px; font-weight: 800; cursor: pointer;
+    }
+    .craft-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .craft-btn {
+      background: rgba(30, 41, 59, 0.95); border: 1px solid rgba(255,255,255,0.16);
+      border-radius: 12px; padding: 10px; color: #fff; text-align: left; cursor: pointer;
+      display: flex; flex-direction: column; gap: 3px;
+    }
+    .craft-btn:active { transform: scale(0.97); background: rgba(51, 65, 85, 0.95); }
+    .craft-title { font-size: 12px; font-weight: 800; color: #fef08a; }
+    .craft-cost { font-size: 11px; color: #cbd5e1; }
+    .craft-sub { font-size: 10px; color: #94a3b8; }
+
+    /* Alt Yatay Kontroller */
+    #bottomControls {
+      position: fixed; bottom: max(10px, env(safe-area-inset-bottom));
+      left: max(12px, env(safe-area-inset-left)); right: max(12px, env(safe-area-inset-right));
+      z-index: 15; display: flex; justify-content: space-between; align-items: flex-end;
+      pointer-events: none;
+    }
+    #joyZone {
+      width: 118px; height: 118px; border-radius: 50%;
+      background: rgba(15, 23, 42, 0.55); border: 2px solid rgba(255,255,255,0.22);
+      position: relative; pointer-events: auto; backdrop-filter: blur(4px);
+    }
+    #joyKnob {
+      width: 46px; height: 46px; border-radius: 50%;
+      background: radial-gradient(circle at 35% 35%, #fde047, #eab308);
+      border: 2px solid #fff; position: absolute; top: 34px; left: 34px;
+      box-shadow: 0 4px 10px rgba(0,0,0,0.45);
+    }
+
+    #actionGrid {
+      display: grid; grid-template-columns: repeat(4, auto); gap: 6px;
+      pointer-events: auto; align-items: end;
+    }
+    .act-btn {
+      min-width: 54px; height: 42px; padding: 0 8px; border-radius: 12px;
+      border: 1px solid rgba(255,255,255,0.24); background: rgba(15, 23, 42, 0.78);
+      color: #fff; font-size: 10px; font-weight: 700; cursor: pointer;
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      box-shadow: 0 4px 10px rgba(0,0,0,0.38);
+    }
+    .act-btn:active { transform: scale(0.93); background: rgba(51, 65, 85, 0.9); }
+    .act-btn.primary { background: linear-gradient(135deg, #dc2626, #991b1b); border-color: #fca5a5; }
+    .act-btn.use { background: linear-gradient(135deg, #2563eb, #1d4ed8); border-color: #93c5fd; }
+    .act-btn.cam { background: linear-gradient(135deg, #0d9488, #0f766e); border-color: #5eead4; }
+    .act-btn.table { background: linear-gradient(135deg, #b45309, #78350f); border-color: #fcd34d; }
+    .act-btn.swap { background: linear-gradient(135deg, #7c3aed, #5b21b6); border-color: #c4b5fd; }
+    .act-btn span { font-size: 14px; line-height: 1.1; }
+
+    /* Oyun Bitti / Zafer Katmanı */
+    #overlayScreen {
+      position: fixed; inset: 0; z-index: 30; background: rgba(5, 8, 17, 0.9);
+      display: none; flex-direction: column; align-items: center; justify-content: center;
+      text-align: center; padding: 20px;
+    }
+    #overlayScreen.active { display: flex; }
+    #overlayScreen h2 { font-size: 26px; margin-bottom: 8px; color: #fde047; }
+    #overlayScreen p { font-size: 14px; color: #cbd5e1; margin-bottom: 18px; max-width: 440px; }
+    #overlayBtn {
+      padding: 12px 24px; border-radius: 12px; border: none; background: #eab308; color: #0f172a;
+      font-weight: 800; font-size: 15px; cursor: pointer;
+    }
+
+    #rotateHint {
+      display: none; position: fixed; bottom: 140px; left: 50%; transform: translateX(-50%);
+      z-index: 25; background: rgba(234, 179, 8, 0.95); color: #0f172a;
+      padding: 6px 12px; border-radius: 10px; font-size: 11px; font-weight: 800;
+    }
+    @media (orientation: portrait) {
+      #rotateHint { display: block; }
+      .act-btn { min-width: 46px; height: 38px; font-size: 9px; padding: 0 5px; }
+      #joyZone { width: 100px; height: 100px; }
+      #joyKnob { width: 38px; height: 38px; top: 29px; left: 29px; }
+    }
+  </style>
+</head>
+<body>
+  <canvas id="glCanvas"></canvas>
+  <div id="crosshair"></div>
+  <div id="rotateHint" onclick="this.style.display='none'">📱 En iyi deneyim için ekranı yatay çevir (Kapat)</div>
+
+  <div id="topHud">
+    <div class="hud-group">
+      <span>❤️</span><div class="bar-wrap"><div id="hpFill" class="bar-fill"></div></div>
+      <span>🍖</span><div class="bar-wrap"><div id="hungerFill" class="bar-fill"></div></div>
+      <span>🔥</span><div class="bar-wrap"><div id="fireFill" class="bar-fill"></div></div>
+    </div>
+    <div class="hud-group" id="invGroup">
+      <span id="txtTime">☀️ Gün 1 - 08:00</span>
+      <span>|</span>
+      <span id="txtInv">🪵 8  🪨 6  🥩 1  🍖 1</span>
+      <span>|</span>
+      <span id="txtEquip">🪓 Balta Sv.1</span>
+      <span>|</span>
+      <span id="txtCave">🔒 Mağara (Boss Bekleniyor)</span>
+      <span>|</span>
+      <span id="txtWave">🧟 Dalga 1/10 (16s)</span>
+      <span>|</span>
+      <span id="txtHelpers">👷 Yoldaş: 0/4</span>
+    </div>
+  </div>
+
+  <div id="bossHud">
+    <div class="boss-label" id="bossTitle">👹 DALGA 10 BOSS: KARA DEV</div>
+    <div class="boss-bar-bg"><div id="bossFill"></div></div>
+  </div>
+
+  <div id="bannerMsg">Kamp alanına hoş geldin!</div>
+
+  <div id="tableModal">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3>🪚 Av & Üretim Masası</h3>
+        <button class="close-btn" id="btnCloseModal">✕</button>
+      </div>
+      <div class="craft-grid">
+        <button class="craft-btn" id="craftHunt">
+          <span class="craft-title">🎯 Av Başlat</span>
+          <span class="craft-cost">Ücretsiz</span>
+          <span class="craft-sub">Yoldaşları tavşan avına çıkarır</span>
+        </button>
+        <button class="craft-btn" id="craftTool">
+          <span class="craft-title" id="txtToolCraft">🪓 Alet Yükselt (Sv.2)</span>
+          <span class="craft-cost" id="costToolCraft">🪵 4  🪨 3</span>
+          <span class="craft-sub">Balta ve silah hasarını artırır</span>
+        </button>
+        <button class="craft-btn" id="craftExpand">
+          <span class="craft-title" id="txtExpandCraft">🏠 Ana Evi Büyüt</span>
+          <span class="craft-cost" id="costExpandCraft">🪵 6  🪨 4</span>
+          <span class="craft-sub">3D ev genişler, uyku iyileşmesi artar</span>
+        </button>
+        <button class="craft-btn" id="craftNewHouse">
+          <span class="craft-title" id="txtNewHouseCraft">🏡 Yeni Ev Yap</span>
+          <span class="craft-cost" id="costNewHouseCraft">🪵 8  🪨 6</span>
+          <span class="craft-sub">Kampa yeni 3D ev inşa eder</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <div id="bottomControls">
+    <div id="joyZone"><div id="joyKnob"></div></div>
+    <div id="actionGrid">
+      <button class="act-btn" id="btnCook"><span>🔥</span>Pişir</button>
+      <button class="act-btn" id="btnEat"><span>🍖</span>Ye</button>
+      <button class="act-btn" id="btnSleep"><span>🛏️</span>Uyu</button>
+      <button class="act-btn cam" id="btnCam"><span>🎥</span>3. Şahıs</button>
+      <button class="act-btn" id="btnJump"><span>⬆️</span>Zıpla</button>
+      <button class="act-btn use" id="btnInteract"><span>✋</span>Etkileşim</button>
+      <button class="act-btn swap" id="btnSwap"><span>🔄</span>Değiştir</button>
+      <button class="act-btn table" id="btnTable"><span>🪚</span>Masa</button>
+      <button class="act-btn primary" id="btnAttack"><span>🪓</span>Vur</button>
+    </div>
+  </div>
+
+  <div id="overlayScreen">
+    <h2 id="ovTitle">Oyun Bitti</h2>
+    <p id="ovDesc">Zombiler kampı ele geçirdi.</p>
+    <button id="overlayBtn" onclick="location.reload()">Yeniden Başla</button>
+  </div>
+
+<script>
+(() => {
+  const MAX_HELPERS = 4;
+  const BOSS_WAVE = 10;
+  const canvas = document.getElementById('glCanvas');
+  const gl = canvas.getContext('webgl', { antialias: true, powerPreference: 'high-performance' });
+  if (!gl) {
+    document.body.innerHTML = '<div style="padding:24px;color:#fff">Tarayıcınız WebGL 3D desteklemiyor.</div>';
+    return;
+  }
+
+  // --- MATRİS VE VEKTÖR MATEMATİĞİ ---
+  const Mat4 = {
+    perspective: (fov, aspect, near, far) => {
+      const f = 1.0 / Math.tan(fov / 2), nf = 1 / (near - far);
+      return new Float32Array([
+        f / aspect, 0, 0, 0,
+        0, f, 0, 0,
+        0, 0, (far + near) * nf, -1,
+        0, 0, 2 * far * near * nf, 0
+      ]);
+    },
+    lookAt: (eye, target, up) => {
+      let zx = eye[0] - target[0], zy = eye[1] - target[1], zz = eye[2] - target[2];
+      let len = Math.hypot(zx, zy, zz) || 1;
+      zx /= len; zy /= len; zz /= len;
+      let xx = up[1]*zz - up[2]*zy, xy = up[2]*zx - up[0]*zz, xz = up[0]*zy - up[1]*zx;
+      len = Math.hypot(xx, xy, xz) || 1;
+      xx /= len; xy /= len; xz /= len;
+      const yx = zy*xz - zz*xy, yy = zz*xx - zx*xz, yz = zx*xy - zy*xx;
+      return new Float32Array([
+        xx, yx, zx, 0,
+        xy, yy, zy, 0,
+        xz, yz, zz, 0,
+        -(xx*eye[0] + xy*eye[1] + xz*eye[2]),
+        -(yx*eye[0] + yy*eye[1] + yz*eye[2]),
+        -(zx*eye[0] + zy*eye[1] + zz*eye[2]),
+        1
+      ]);
+    },
+    compose: (pos, rotY, rotX, scale) => {
+      const cy = Math.cos(rotY), sy = Math.sin(rotY);
+      const cx = Math.cos(rotX), sx = Math.sin(rotX);
+      const sxv = scale[0], syv = scale[1], szv = scale[2];
+      return new Float32Array([
+        cy * sxv, 0, -sy * sxv, 0,
+        sy * sx * syv, cx * syv, cy * sx * syv, 0,
+        sy * cx * szv, -sx * szv, cy * cx * szv, 0,
+        pos[0], pos[1], pos[2], 1
+      ]);
+    }
+  };
+
+  // --- SHADER PROGRAMI ---
+  const vsSource = `
+    attribute vec3 aPos;
+    attribute vec3 aNorm;
+    uniform mat4 uProj;
+    uniform mat4 uView;
+    uniform mat4 uModel;
+    varying vec3 vNorm;
+    varying vec3 vWorldPos;
+    void main() {
+      vec4 wp = uModel * vec4(aPos, 1.0);
+      vWorldPos = wp.xyz;
+      vNorm = normalize(mat3(uModel) * aNorm);
+      gl_Position = uProj * uView * wp;
+    }
+  `;
+  const fsSource = `
+    precision mediump float;
+    varying vec3 vNorm;
+    varying vec3 vWorldPos;
+    uniform vec3 uColor;
+    uniform vec3 uSunDir;
+    uniform vec3 uSunColor;
+    uniform vec3 uAmbient;
+    uniform vec3 uFirePos;
+    uniform float uFireIntensity;
+    uniform vec3 uFogColor;
+    void main() {
+      vec3 n = normalize(vNorm);
+      float diff = max(dot(n, normalize(uSunDir)), 0.0);
+      vec3 toFire = uFirePos - vWorldPos;
+      float dist = length(toFire);
+      float atten = uFireIntensity / (1.0 + 0.09 * dist + 0.035 * dist * dist);
+      float fireDiff = max(dot(n, normalize(toFire)), 0.0) * atten;
+      vec3 lit = uColor * (uAmbient + uSunColor * diff + vec3(1.0, 0.55, 0.18) * fireDiff);
+      float fogDist = length(vWorldPos.xz);
+      float fogFactor = clamp((fogDist - 52.0) / 68.0, 0.0, 1.0);
+      gl_FragColor = vec4(mix(lit, uFogColor, fogFactor), 1.0);
+    }
+  `;
+
+  function createShader(type, src) {
+    const s = gl.createShader(type);
+    gl.shaderSource(s, src);
+    gl.compileShader(s);
+    return s;
+  }
+  const prog = gl.createProgram();
+  gl.attachShader(prog, createShader(gl.VERTEX_SHADER, vsSource));
+  gl.attachShader(prog, createShader(gl.FRAGMENT_SHADER, fsSource));
+  gl.linkProgram(prog);
+  gl.useProgram(prog);
+
+  const loc = {
+    aPos: gl.getAttribLocation(prog, 'aPos'),
+    aNorm: gl.getAttribLocation(prog, 'aNorm'),
+    uProj: gl.getUniformLocation(prog, 'uProj'),
+    uView: gl.getUniformLocation(prog, 'uView'),
+    uModel: gl.getUniformLocation(prog, 'uModel'),
+    uColor: gl.getUniformLocation(prog, 'uColor'),
+    uSunDir: gl.getUniformLocation(prog, 'uSunDir'),
+    uSunColor: gl.getUniformLocation(prog, 'uSunColor'),
+    uAmbient: gl.getUniformLocation(prog, 'uAmbient'),
+    uFirePos: gl.getUniformLocation(prog, 'uFirePos'),
+    uFireIntensity: gl.getUniformLocation(prog, 'uFireIntensity'),
+    uFogColor: gl.getUniformLocation(prog, 'uFogColor')
+  };
+
+  function buildBox() {
+    const p = [], n = [];
+    const faces = [
+      [[ 1,0,0], [[.5,-.5,-.5],[.5,.5,-.5],[.5,.5,.5],[.5,-.5,.5]]],
+      [[-1,0,0], [[-.5,-.5,.5],[-.5,.5,.5],[-.5,.5,-.5],[-.5,-.5,-.5]]],
+      [[0, 1,0], [[-.5,.5,-.5],[-.5,.5,.5],[.5,.5,.5],[.5,.5,-.5]]],
+      [[0,-1,0], [[-.5,-.5,.5],[-.5,-.5,-.5],[.5,-.5,-.5],[.5,-.5,.5]]],
+      [[0,0, 1], [[-.5,-.5,.5],[.5,-.5,.5],[.5,.5,.5],[-.5,.5,.5]]],
+      [[0,0,-1], [[.5,-.5,-.5],[-.5,-.5,-.5],[-.5,.5,-.5],[.5,.5,-.5]]]
+    ];
+    for (const [norm, v] of faces) {
+      for (const idx of [0,1,2, 0,2,3]) {
+        p.push(...v[idx]);
+        n.push(...norm);
+      }
+    }
+    return uploadMesh(p, n);
+  }
+
+  function buildSphere(lat = 12, lon = 16) {
+    const p = [], n = [];
+    for (let i = 0; i < lat; i++) {
+      const t0 = Math.PI * i / lat, t1 = Math.PI * (i + 1) / lat;
+      for (let j = 0; j < lon; j++) {
+        const p0 = 2 * Math.PI * j / lon, p1 = 2 * Math.PI * (j + 1) / lon;
+        const pts = [
+          [Math.sin(t0)*Math.cos(p0), Math.cos(t0), Math.sin(t0)*Math.sin(p0)],
+          [Math.sin(t1)*Math.cos(p0), Math.cos(t1), Math.sin(t1)*Math.sin(p0)],
+          [Math.sin(t1)*Math.cos(p1), Math.cos(t1), Math.sin(t1)*Math.sin(p1)],
+          [Math.sin(t0)*Math.cos(p1), Math.cos(t0), Math.sin(t0)*Math.sin(p1)]
+        ];
+        for (const idx of [0,1,2, 0,2,3]) {
+          const v = pts[idx];
+          p.push(v[0]*0.5, v[1]*0.5, v[2]*0.5);
+          n.push(v[0], v[1], v[2]);
+        }
+      }
+    }
+    return uploadMesh(p, n);
+  }
+
+  function uploadMesh(positions, normals) {
+    const posBuf = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, posBuf);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(positions), gl.STATIC_DRAW);
+    const normBuf = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, normBuf);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(normals), gl.STATIC_DRAW);
+    return { posBuf, normBuf, count: positions.length / 3 };
+  }
+
+  const MESH_BOX = buildBox();
+  const MESH_SPHERE = buildSphere(12, 16);
+  let activeMesh = null;
+
+  function drawPart(mesh, pos, rotY, rotX, scale, color) {
+    if (activeMesh !== mesh) {
+      activeMesh = mesh;
+      gl.bindBuffer(gl.ARRAY_BUFFER, mesh.posBuf);
+      gl.vertexAttribPointer(loc.aPos, 3, gl.FLOAT, false, 0, 0);
+      gl.enableVertexAttribArray(loc.aPos);
+      gl.bindBuffer(gl.ARRAY_BUFFER, mesh.normBuf);
+      gl.vertexAttribPointer(loc.aNorm, 3, gl.FLOAT, false, 0, 0);
+      gl.enableVertexAttribArray(loc.aNorm);
+    }
+    gl.uniformMatrix4fv(loc.uModel, false, Mat4.compose(pos, rotY, rotX, scale));
+    gl.uniform3fv(loc.uColor, color);
+    gl.drawArrays(gl.TRIANGLES, 0, mesh.count);
+  }
+
+  // --- OYUN DURUMU ---
+  const CRAFT_TABLE = { x: 4.5, z: -2.2 };
+  const HOUSE = { x: -8.0, z: -7.0, level: 1, doorOpen: false, doorAngle: 0 };
+
+  // Uzak ve uzun mağara: giriş x: 34, z: -32; uzun tünel z: -32 -> -56 arasında uzanır
+  const CAVE = {
+    entranceX: 34.0,
+    entranceZ: -32.0,
+    tunnelStartZ: -33.0,
+    tunnelEndZ: -56.0,
+    unlocked: false,
+    gunFound: false
+  };
+
+  const state = {
+    hp: 100, hunger: 100, fire: 85,
+    wood: 8, stone: 6, rawMeat: 1, cookedMeat: 1,
+    toolLevel: 1,
+    hasGun: false,
+    equippedWeapon: 'axe', // 'axe' | 'gun'
+    extraHouses: [],
+    day: 1, timeOfDay: 8.0,
+    sleeping: false, sleepTimer: 0,
+    firstPerson: false,
+    camYaw: 0, camPitch: 0.38,
+    player: { x: 0, y: 0, z: 6, vy: 0, rotY: 0, walkCycle: 0, swing: 0, invuln: 0 },
+    wave: 1, waveActive: false, autoWaveTimer: 16.0, zombiesToSpawn: 0, spawnTimer: 0,
+    boss: null,
+    bossDefeated: false,
+    huntActiveTimer: 0,
+    rescueCandidate: null,
+    helpers: [],
+    zombies: [],
+    rabbits: [],
+    trees: [],
+    rocks: [],
+    tracers: []
+  };
+
+  function nearCaveCorridor(x, z) {
+    return Math.abs(x - CAVE.entranceX) < 10 && z < -25 && z > -64;
+  }
+
+  for (let i = 0; i < 32; i++) {
+    const ang = (i / 32) * Math.PI * 2 + (i % 3) * 0.15;
+    const dist = 14 + (i % 6) * 7.2;
+    const tx = Math.cos(ang)*dist, tz = Math.sin(ang)*dist;
+    if (!nearCaveCorridor(tx, tz)) {
+      state.trees.push({ x: tx, z: tz, hp: 3, maxHp: 3, respawn: 0 });
+    }
+  }
+  for (let i = 0; i < 16; i++) {
+    const ang = i * 0.95;
+    const dist = 12 + (i % 5) * 7.5;
+    const rx = Math.cos(ang)*dist, rz = Math.sin(ang)*dist;
+    if (!nearCaveCorridor(rx, rz)) {
+      state.rocks.push({ x: rx, z: rz, hp: 3, maxHp: 3, respawn: 0, s: 1.05 + (i % 3)*0.32 });
+    }
+  }
+  for (let i = 0; i < 8; i++) {
+    state.rabbits.push({ x: -12 + i*4.5, z: -14 - (i%3)*4, rotY: 0, hop: 0, timer: 1 + i*0.4, alive: true, respawn: 0 });
+  }
+
+  // Uzun mağaranın derin koridorlarına ve iç odasına zombiler yerleştir
+  const caveZombieSpots = [
+    [CAVE.entranceX, -39],
+    [CAVE.entranceX - 1.4, -46],
+    [CAVE.entranceX + 1.4, -51],
+    [CAVE.entranceX, -55]
+  ];
+  for (let i = 0; i < caveZombieSpots.length; i++) {
+    state.zombies.push({
+      x: caveZombieSpots[i][0],
+      z: caveZombieSpots[i][1],
+      hp: 95, rotY: 0, walk: i, atkCd: 0.5, isCaveZombie: true
+    });
+  }
+
+  let bannerTimeout = null;
+  function showBanner(msg) {
+    const el = document.getElementById('bannerMsg');
+    el.textContent = msg;
+    el.classList.add('show');
+    clearTimeout(bannerTimeout);
+    bannerTimeout = setTimeout(() => el.classList.remove('show'), 2800);
+  }
+
+  function isNightTime() {
+    return state.timeOfDay >= 19.5 || state.timeOfDay < 6.0;
+  }
+
+  // --- MASA MENÜSÜ ---
+  const tableModal = document.getElementById('tableModal');
+  function refreshModalTexts() {
+    const nextTool = state.toolLevel + 1;
+    const toolWood = state.toolLevel * 4;
+    const toolStone = state.toolLevel * 3;
+    document.getElementById('txtToolCraft').textContent = state.toolLevel < 4 ? `🪓 Alet Yükselt (Sv.${nextTool})` : '🪓 Alet Maksimum (Sv.4)';
+    document.getElementById('costToolCraft').textContent = state.toolLevel < 4 ? `🪵 ${toolWood}  🪨 ${toolStone}` : 'Tam Seviye';
+
+    const expWood = HOUSE.level * 6;
+    const expStone = HOUSE.level * 4;
+    document.getElementById('txtExpandCraft').textContent = `🏠 Ana Evi Büyüt (Sv.${HOUSE.level + 1})`;
+    document.getElementById('costExpandCraft').textContent = `🪵 ${expWood}  🪨 ${expStone}`;
+
+    const hIdx = state.extraHouses.length + 1;
+    const newWood = 8 + state.extraHouses.length * 2;
+    const newStone = 6 + state.extraHouses.length * 2;
+    document.getElementById('txtNewHouseCraft').textContent = `🏡 Yeni Ev Yap (#${hIdx + 1})`;
+    document.getElementById('costNewHouseCraft').textContent = `🪵 ${newWood}  🪨 ${newStone}`;
+  }
+
+  function openTableModal() {
+    if (state.sleeping) return;
+    refreshModalTexts();
+    tableModal.classList.add('open');
+  }
+  function closeTableModal() {
+    tableModal.classList.remove('open');
+  }
+
+  document.getElementById('btnTable').onclick = openTableModal;
+  document.getElementById('btnCloseModal').onclick = closeTableModal;
+
+  document.getElementById('craftHunt').onclick = () => {
+    closeTableModal();
+    triggerHuntTable();
+  };
+
+  document.getElementById('craftTool').onclick = () => {
+    if (state.toolLevel >= 4) {
+      showBanner('🪓 Aletin zaten en yüksek seviyede!');
+      return;
+    }
+    const wCost = state.toolLevel * 4;
+    const sCost = state.toolLevel * 3;
+    if (state.wood < wCost || state.stone < sCost) {
+      showBanner(`🪵 ${wCost} Odun ve 🪨 ${sCost} Taş gerekli!`);
+      return;
+    }
+    state.wood -= wCost;
+    state.stone -= sCost;
+    state.toolLevel += 1;
+    refreshModalTexts();
+    showBanner(`🪓 Alet Seviye ${state.toolLevel} yapıldı! Hasarın ve verimin arttı.`);
+  };
+
+  document.getElementById('craftExpand').onclick = () => {
+    const wCost = HOUSE.level * 6;
+    const sCost = HOUSE.level * 4;
+    if (state.wood < wCost || state.stone < sCost) {
+      showBanner(`🪵 ${wCost} Odun ve 🪨 ${sCost} Taş gerekli!`);
+      return;
+    }
+    state.wood -= wCost;
+    state.stone -= sCost;
+    HOUSE.level += 1;
+    refreshModalTexts();
+    showBanner(`🏠 Ana ev büyütüldü (Sv.${HOUSE.level})! Yatak artık daha çok can yeniler.`);
+  };
+
+  document.getElementById('craftNewHouse').onclick = () => {
+    const wCost = 8 + state.extraHouses.length * 2;
+    const sCost = 6 + state.extraHouses.length * 2;
+    if (state.wood < wCost || state.stone < sCost) {
+      showBanner(`🪵 ${wCost} Odun ve 🪨 ${sCost} Taş gerekli!`);
+      return;
+    }
+    state.wood -= wCost;
+    state.stone -= sCost;
+    const idx = state.extraHouses.length;
+    const ang = -2.2 + idx * 0.65;
+    const dist = 12.5 + (idx % 2) * 3.5;
+    state.extraHouses.push({
+      x: Math.cos(ang) * dist,
+      z: Math.sin(ang) * dist,
+      color: idx % 2 === 0 ? [0.62, 0.45, 0.3] : [0.5, 0.56, 0.64]
+    });
+    refreshModalTexts();
+    showBanner(`🏡 Yeni 3D ev inşa edildi! (Toplam Ev: ${1 + state.extraHouses.length})`);
+  };
+
+  function swapWeapon() {
+    if (!state.hasGun) {
+      showBanner('🔫 Silah henüz düşmedi! 10. dalga boss sonrası açılan uzak mağaradaki zombileri temizle.');
+      return;
+    }
+    state.equippedWeapon = state.equippedWeapon === 'axe' ? 'gun' : 'axe';
+    showBanner(state.equippedWeapon === 'gun' ? '🔫 Silah eline alındı!' : '🪓 Balta eline alındı!');
+  }
+
+  // --- KONTROLLER ---
+  const keys = {};
+  window.addEventListener('keydown', e => {
+    keys[e.code] = true;
+    if (e.code === 'Space') jumpPlayer();
+    if (e.code === 'KeyE') interactAction();
+    if (e.code === 'KeyF') attackAction();
+    if (e.code === 'KeyC') toggleCamera();
+    if (e.code === 'KeyQ') swapWeapon();
+    if (e.code === 'KeyM' || e.code === 'KeyT') openTableModal();
+    if (e.code === 'Escape') closeTableModal();
+  });
+  window.addEventListener('keyup', e => { keys[e.code] = false; });
+  window.addEventListener('blur', () => { for (const k in keys) keys[k] = false; joyVec.x = 0; joyVec.y = 0; });
+
+  const joyZone = document.getElementById('joyZone');
+  const joyKnob = document.getElementById('joyKnob');
+  const joyVec = { x: 0, y: 0 };
+  let joyId = null;
+
+  joyZone.addEventListener('pointerdown', e => {
+    e.stopPropagation();
+    joyId = e.pointerId;
+    joyZone.setPointerCapture(joyId);
+    updateJoy(e);
+  });
+  joyZone.addEventListener('pointermove', e => {
+    if (e.pointerId === joyId) updateJoy(e);
+  });
+  function endJoy(e) {
+    if (e.pointerId === joyId) {
+      joyId = null; joyVec.x = 0; joyVec.y = 0;
+      joyKnob.style.transform = 'translate(0px, 0px)';
+    }
+  }
+  joyZone.addEventListener('pointerup', endJoy);
+  joyZone.addEventListener('pointercancel', endJoy);
+
+  function updateJoy(e) {
+    const r = joyZone.getBoundingClientRect();
+    const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+    let dx = e.clientX - cx, dy = e.clientY - cy;
+    const maxR = r.width * 0.36;
+    const d = Math.hypot(dx, dy);
+    if (d > maxR) { dx = (dx / d) * maxR; dy = (dy / d) * maxR; }
+    joyKnob.style.transform = `translate(${dx}px, ${dy}px)`;
+    joyVec.x = dx / maxR;
+    joyVec.y = dy / maxR;
+  }
+
+  let lookId = null, lastLookX = 0, lastLookY = 0;
+  canvas.addEventListener('pointerdown', e => {
+    if (lookId === null) {
+      lookId = e.pointerId;
+      lastLookX = e.clientX;
+      lastLookY = e.clientY;
+    }
+  });
+  window.addEventListener('pointermove', e => {
+    if (e.pointerId === lookId) {
+      const dx = e.clientX - lastLookX;
+      const dy = e.clientY - lastLookY;
+      lastLookX = e.clientX;
+      lastLookY = e.clientY;
+      state.camYaw -= dx * 0.0065;
+      state.camPitch = Math.max(-0.55, Math.min(1.15, state.camPitch + dy * 0.0055));
+    }
+  });
+  window.addEventListener('pointerup', e => { if (e.pointerId === lookId) lookId = null; });
+  window.addEventListener('pointercancel', e => { if (e.pointerId === lookId) lookId = null; });
+
+  // --- OYUN AKSİYONLARI ---
+  function toggleCamera() {
+    state.firstPerson = !state.firstPerson;
+    document.getElementById('btnCam').innerHTML = state.firstPerson ? '<span>👁️</span>1. Şahıs' : '<span>🎥</span>3. Şahıs';
+    state.camPitch = state.firstPerson ? 0.0 : 0.42;
+    showBanner(state.firstPerson ? '1. Şahıs Kamera Açıldı' : '3. Şahıs Kamera Açıldı');
+  }
+
+  function jumpPlayer() {
+    if (state.player.y <= 0.01 && !state.sleeping) {
+      state.player.vy = 7.2;
+    }
+  }
+
+  function checkCaveGunDrop() {
+    if (!CAVE.unlocked || CAVE.gunFound || state.hasGun) return;
+    const caveZombiesLeft = state.zombies.filter(z => z.isCaveZombie).length;
+    if (caveZombiesLeft === 0) {
+      CAVE.gunFound = true;
+      state.hasGun = true;
+      state.equippedWeapon = 'gun';
+      showBanner('🔫 Mağaranın derinliklerindeki zombiler temizlendi! Silah bulundu ve eline alındı!');
+    }
+  }
+
+  function damageBoss(dmg) {
+    if (!state.boss) return;
+    state.boss.hp -= dmg;
+    if (state.boss.hp <= 0) {
+      state.boss = null;
+      state.bossDefeated = true;
+      state.waveActive = false;
+      CAVE.unlocked = true;
+      document.getElementById('bossHud').classList.remove('active');
+      showBanner('🔓 10. Dalga Boss yenildi! Uzaktaki uzun mağara açıldı; içeri girip zombileri öldür ve silahı al!');
+    }
+  }
+
+  function attackAction() {
+    if (state.sleeping || tableModal.classList.contains('open') || state.player.swing > 0) return;
+    state.player.swing = 1.0;
+
+    const fx = -Math.sin(state.camYaw), fz = -Math.cos(state.camYaw);
+    const usingGun = state.equippedWeapon === 'gun' && state.hasGun;
+
+    if (usingGun) {
+      const endX = state.player.x + fx * 18;
+      const endZ = state.player.z + fz * 18;
+      state.tracers.push({ x1: state.player.x + fx*0.8, z1: state.player.z + fz*0.8, x2: endX, z2: endZ, life: 0.14 });
+      const gunDmg = 68 + (state.toolLevel - 1) * 20;
+
+      if (state.boss) {
+        const bx = state.boss.x - state.player.x, bz = state.boss.z - state.player.z;
+        const proj = bx * fx + bz * fz;
+        if (proj > 0 && proj < 20) {
+          const perp = Math.abs(bx * (-fz) + bz * fx);
+          if (perp < 2.7) {
+            damageBoss(gunDmg);
+            showBanner(`💥 Boss vuruldu! (-${gunDmg})`);
+            return;
+          }
+        }
+      }
+
+      for (let i = state.zombies.length - 1; i >= 0; i--) {
+        const z = state.zombies[i];
+        const zx = z.x - state.player.x, zz = z.z - state.player.z;
+        const proj = zx * fx + zz * fz;
+        if (proj > 0 && proj < 18) {
+          const perp = Math.abs(zx * (-fz) + zz * fx);
+          if (perp < 1.6) {
+            z.hp -= gunDmg;
+            z.x += fx * 1.4; z.z += fz * 1.4;
+            if (z.hp <= 0) {
+              state.zombies.splice(i, 1);
+              checkCaveGunDrop();
+              checkWaveComplete();
+            }
+            return;
+          }
+        }
+      }
+      return;
+    }
+
+    const hitX = state.player.x + fx * 1.95;
+    const hitZ = state.player.z + fz * 1.95;
+    const axeDmg = 36 + (state.toolLevel - 1) * 18;
+    const yieldBonus = state.toolLevel >= 3 ? 2 : 1;
+
+    if (state.boss && Math.hypot(state.boss.x - hitX, state.boss.z - hitZ) < 3.4) {
+      damageBoss(axeDmg);
+      state.boss.x += fx * 0.8; state.boss.z += fz * 0.8;
+      return;
+    }
+
+    for (let i = state.zombies.length - 1; i >= 0; i--) {
+      const z = state.zombies[i];
+      if (Math.hypot(z.x - hitX, z.z - hitZ) < 2.25) {
+        z.hp -= axeDmg;
+        z.x += fx * 1.15; z.z += fz * 1.15;
+        if (z.hp <= 0) {
+          state.zombies.splice(i, 1);
+          showBanner('🧟 Zombi yok edildi!');
+          checkCaveGunDrop();
+          checkWaveComplete();
+        }
+        return;
+      }
+    }
+
+    for (const r of state.rabbits) {
+      if (r.alive && Math.hypot(r.x - hitX, r.z - hitZ) < 2.15) {
+        r.alive = false;
+        r.respawn = 20;
+        const gain = state.toolLevel >= 2 ? 2 : 1;
+        state.rawMeat += gain;
+        showBanner(`🐇 Tavşan avlandı! +${gain} Çiğ Et`);
+        return;
+      }
+    }
+
+    for (const rk of state.rocks) {
+      if (rk.hp > 0 && Math.hypot(rk.x - hitX, rk.z - hitZ) < 2.35) {
+        rk.hp -= (state.toolLevel >= 2 ? 2 : 1);
+        if (rk.hp <= 0) {
+          rk.respawn = 26;
+          const gain = 3 + yieldBonus;
+          state.stone += gain;
+          showBanner(`🪨 Taş kırıldı! +${gain} Taş`);
+        } else {
+          showBanner(`⛏️ Taşa vuruldu (${Math.max(0, rk.hp)}/${rk.maxHp})`);
+        }
+        return;
+      }
+    }
+
+    for (const t of state.trees) {
+      if (t.hp > 0 && Math.hypot(t.x - hitX, t.z - hitZ) < 2.4) {
+        t.hp -= (state.toolLevel >= 2 ? 2 : 1);
+        if (t.hp <= 0) {
+          t.respawn = 28;
+          const gain = 3 + yieldBonus;
+          state.wood += gain;
+          showBanner(`🪵 Ağaç kesildi! +${gain} Odun`);
+        } else {
+          showBanner(`🪓 Ağaca vuruldu (${Math.max(0, t.hp)}/${t.maxHp})`);
+        }
+        return;
+      }
+    }
+  }
+
+  function triggerHuntTable() {
+    if (state.sleeping) return;
+    state.huntActiveTimer = 25.0;
+    for (const r of state.rabbits) {
+      if (r.alive) r.hop += 2.2;
+    }
+    if (state.helpers.length > 0) {
+      showBanner(`🎯 Av Masası aktif! Yoldaşlar tavşan avına çıktı.`);
+    } else {
+      showBanner('🎯 Av Masası aktif! Tavşanlar hareketlendi.');
+    }
+  }
+
+  function toggleDoor() {
+    HOUSE.doorOpen = !HOUSE.doorOpen;
+    showBanner(HOUSE.doorOpen ? '🚪 Ev kapısı açıldı.' : '🚪 Ev kapısı kapatıldı.');
+  }
+
+  function interactAction() {
+    if (state.sleeping) return;
+    const p = state.player;
+
+    if (state.rescueCandidate) {
+      const rc = state.rescueCandidate;
+      if (Math.hypot(p.x - rc.x, p.z - rc.z) < 3.4) {
+        if (state.helpers.length < MAX_HELPERS) {
+          const colors = [[0.2,0.8,0.4], [0.25,0.65,1.0], [0.95,0.45,0.75], [0.7,0.4,1.0]];
+          const hatCol = colors[state.helpers.length % colors.length];
+          state.helpers.push({
+            x: rc.x, z: rc.z, rotY: 0, walkCycle: 0, swing: 0,
+            hatColor: hatCol, huntCd: 0
+          });
+          state.rescueCandidate = null;
+          showBanner(`🎉 Yeni Emoji Yoldaş kampa katıldı! (${state.helpers.length}/${MAX_HELPERS})`);
+        } else {
+          state.rescueCandidate = null;
+          state.wood += 4;
+          state.stone += 3;
+          showBanner(`👷 En fazla ${MAX_HELPERS} emoji yoldaş olabilir! Yerine +4 Odun ve +3 Taş aldın.`);
+        }
+        return;
+      }
+    }
+
+    // Uzak mağara girişi kontrolü
+    if (Math.hypot(p.x - CAVE.entranceX, p.z - CAVE.entranceZ) < 4.5) {
+      if (!CAVE.unlocked) {
+        showBanner('🔒 Mağara kilitli! Önce 10. Dalga Boss savaşını kazanmalısın.');
+      } else {
+        showBanner('🔓 Mağara açık! Uzun tünelden içeri ilerleyip zombileri öldür ve silahı al!');
+      }
+      return;
+    }
+
+    const hScale = 1 + (HOUSE.level - 1) * 0.18;
+    const halfD = 2.3 * hScale;
+    const doorX = HOUSE.x, doorZ = HOUSE.z + halfD + 0.05;
+    if (Math.hypot(p.x - doorX, p.z - doorZ) < 2.9) {
+      toggleDoor();
+      return;
+    }
+
+    if (Math.hypot(p.x - CRAFT_TABLE.x, p.z - CRAFT_TABLE.z) < 3.2) {
+      openTableModal();
+      return;
+    }
+
+    if (Math.hypot(p.x - 0, p.z - 0) < 3.2) {
+      if (state.wood > 0) {
+        state.wood -= 1;
+        state.fire = Math.min(100, state.fire + 30);
+        showBanner('🔥 Kamp ateşine odun atıldı! Ateş güçlendi.');
+      } else {
+        showBanner('🪵 Odunun kalmadı! Ağaç kesmelisin.');
+      }
+      return;
+    }
+
+    if (Math.hypot(p.x - (HOUSE.x + 0.5), p.z - (HOUSE.z + 0.2)) < 3.6) {
+      startSleep();
+      return;
+    }
+
+    showBanner('🪚 Masaya, 🚪 Kapıya, 🔥 Ateşe veya 🛏️ Yatağa yaklaş.');
+  }
+
+  function cookMeat() {
+    if (Math.hypot(state.player.x, state.player.z) > 4.2) {
+      showBanner('🔥 Et pişirmek için kamp ateşine yaklaş!');
+      return;
+    }
+    if (state.fire < 10) {
+      showBanner('🔥 Ateş sönmek üzere! Önce odun at.');
+      return;
+    }
+    if (state.rawMeat <= 0) {
+      showBanner('🥩 Pişirecek çiğ etin yok! Tavşan avla veya Masadan Av Başlat.');
+      return;
+    }
+    state.rawMeat -= 1;
+    state.cookedMeat += 1;
+    showBanner('🍖 Az Pişmiş biftek hazır! (+1 Pişmiş Et)');
+  }
+
+  function eatMeat() {
+    if (state.cookedMeat > 0) {
+      state.cookedMeat -= 1;
+      state.hunger = Math.min(100, state.hunger + 38);
+      state.hp = Math.min(100, state.hp + 25);
+      showBanner('🍖 Az pişmiş et yendi! Can ve tokluk yenilendi.');
+    } else if (state.rawMeat > 0) {
+      state.rawMeat -= 1;
+      state.hunger = Math.min(100, state.hunger + 15);
+      state.hp = Math.max(10, state.hp - 5);
+      showBanner('🥩 Çiğ et yendi! Pişirirsen çok daha faydalı.');
+    } else {
+      showBanner('🍽️ Yiyecek etin yok!');
+    }
+  }
+
+  function startSleep() {
+    if (state.waveActive && (state.zombies.some(z => !z.isCaveZombie) || state.boss)) {
+      showBanner('🧟 Saldırı varken uyuyamazsın!');
+      return;
+    }
+    if (Math.hypot(state.player.x - (HOUSE.x + 0.5), state.player.z - (HOUSE.z + 0.2)) > 4.6) {
+      showBanner('🛏️ Uyumak için evdeki yatağın yanına git!');
+      return;
+    }
+    state.sleeping = true;
+    state.sleepTimer = 2.4;
+    state.player.x = HOUSE.x + 0.5;
+    state.player.z = HOUSE.z + 0.2;
+    showBanner('💤 Yatağa uzandın, sabaha kadar uyuyorsun...');
+  }
+
+  function startWave() {
+    if (state.waveActive) return;
+    state.waveActive = true;
+
+    if (state.wave >= BOSS_WAVE && !state.bossDefeated) {
+      const maxHp = 650;
+      state.boss = { x: 0, z: -26, hp: maxHp, maxHp, rotY: 0, walk: 0, atkCd: 1.0 };
+      state.zombiesToSpawn = 3;
+      state.spawnTimer = 2.5;
+      document.getElementById('bossHud').classList.add('active');
+      showBanner('👹 10. DALGA BOSS SAVAŞI BAŞLADI! Boss yenilince uzak mağara açılacak!');
+      return;
+    }
+
+    state.zombiesToSpawn = 2 + state.wave * 2;
+    state.spawnTimer = 0.5;
+    showBanner(`🚨 Dalga ${state.wave}/${BOSS_WAVE} otomatik başladı! Zombiler geliyor!`);
+  }
+
+  function checkWaveComplete() {
+    const waveZombies = state.zombies.filter(z => !z.isCaveZombie);
+    if (state.waveActive && !state.boss && state.zombiesToSpawn <= 0 && waveZombies.length === 0) {
+      state.waveActive = false;
+      state.autoWaveTimer = 22.0;
+      if (state.helpers.length < MAX_HELPERS) {
+        const ang = Math.random() * Math.PI * 2;
+        state.rescueCandidate = { x: Math.cos(ang) * 11, z: Math.sin(ang) * 11 };
+        showBanner(`🆘 Dalga ${state.wave} temizlendi! Kurtarılacak yoldaş belirdi (${state.helpers.length}/${MAX_HELPERS}).`);
+      } else {
+        state.stone += 2;
+        showBanner(`✅ Dalga ${state.wave} temizlendi! Yoldaş kadron tam (${MAX_HELPERS}/${MAX_HELPERS}). +2 Taş`);
+      }
+      if (state.wave < BOSS_WAVE) {
+        state.wave += 1;
+      }
+    }
+  }
+
+  document.getElementById('btnAttack').onclick = attackAction;
+  document.getElementById('btnSwap').onclick = swapWeapon;
+  document.getElementById('btnInteract').onclick = interactAction;
+  document.getElementById('btnCook').onclick = cookMeat;
+  document.getElementById('btnEat').onclick = eatMeat;
+  document.getElementById('btnSleep').onclick = startSleep;
+  document.getElementById('btnCam').onclick = toggleCamera;
+  document.getElementById('btnJump').onclick = jumpPlayer;
+
+  function updateDoor(dt) {
+    const targetAng = HOUSE.doorOpen ? Math.PI * 0.55 : 0;
+    HOUSE.doorAngle += (targetAng - HOUSE.doorAngle) * Math.min(1, dt * 8);
+  }
+
+  // --- GÜNCELLEME DÖNGÜSÜ ---
+  let lastTime = performance.now();
+  function update(dt) {
+    if (state.hp <= 0) return;
+    updateDoor(dt);
+
+    for (let i = state.tracers.length - 1; i >= 0; i--) {
+      state.tracers[i].life -= dt;
+      if (state.tracers[i].life <= 0) state.tracers.splice(i, 1);
+    }
+
+    if (state.sleeping) {
+      state.sleepTimer -= dt;
+      state.timeOfDay = (state.timeOfDay + dt * 5.0) % 24;
+      if (state.sleepTimer <= 0) {
+        state.sleeping = false;
+        state.day += 1;
+        state.timeOfDay = 7.5;
+        state.autoWaveTimer = 18.0;
+        const heal = 35 + (HOUSE.level - 1) * 15;
+        state.hp = Math.min(100, state.hp + heal);
+        showBanner(`☀️ Gün ${state.day} sabahı! Yoldaşlar uyandı, +${heal} Can ile kalktın.`);
+      }
+      return;
+    }
+
+    state.timeOfDay += dt * 0.22;
+    if (state.timeOfDay >= 24) {
+      state.timeOfDay -= 24;
+      state.day += 1;
+    }
+
+    if (!state.waveActive && !state.bossDefeated) {
+      state.autoWaveTimer -= dt;
+      if (state.autoWaveTimer <= 0) {
+        startWave();
+      }
+    }
+
+    if (state.huntActiveTimer > 0) {
+      state.huntActiveTimer = Math.max(0, state.huntActiveTimer - dt);
+    }
+
+    state.fire = Math.max(0, state.fire - dt * 0.85);
+    state.hunger = Math.max(0, state.hunger - dt * 0.55);
+    if (state.hunger <= 0) state.hp = Math.max(0, state.hp - dt * 2.5);
+
+    if (state.waveActive && state.zombiesToSpawn > 0) {
+      state.spawnTimer -= dt;
+      if (state.spawnTimer <= 0) {
+        state.spawnTimer = state.boss ? 4.5 : 2.1;
+        state.zombiesToSpawn -= 1;
+        const a = Math.random() * Math.PI * 2;
+        state.zombies.push({
+          x: Math.cos(a)*28, z: Math.sin(a)*28,
+          hp: 65 + state.wave*10, rotY: 0, walk: 0, atkCd: 0, isCaveZombie: false
+        });
+      }
+    }
+
+    let moveForward = 0, moveRight = 0;
+    if (!tableModal.classList.contains('open')) {
+      if (keys['KeyW'] || keys['ArrowUp']) moveForward += 1;
+      if (keys['KeyS'] || keys['ArrowDown']) moveForward -= 1;
+      if (keys['KeyD'] || keys['ArrowRight']) moveRight += 1;
+      if (keys['KeyA'] || keys['ArrowLeft']) moveRight -= 1;
+    }
+
+    moveForward -= joyVec.y;
+    moveRight += joyVec.x;
+
+    const mag = Math.hypot(moveForward, moveRight);
+    if (mag > 0.05) {
+      const nx = moveRight / Math.max(1, mag);
+      const nz = moveForward / Math.max(1, mag);
+      const fwdX = -Math.sin(state.camYaw), fwdZ = -Math.cos(state.camYaw);
+      const rightX = Math.cos(state.camYaw), rightZ = -Math.sin(state.camYaw);
+
+      const vx = (fwdX * nz + rightX * nx) * 6.2;
+      const vz = (fwdZ * nz + rightZ * nx) * 6.2;
+
+      let nextX = Math.max(-56, Math.min(56, state.player.x + vx * dt));
+      let nextZ = Math.max(-64, Math.min(56, state.player.z + vz * dt));
+
+      // 10. Dalga Boss yenilmeden mağara giriş bariyeri kapalıdır
+      if (!CAVE.unlocked) {
+        if (Math.abs(nextX - CAVE.entranceX) < 3.6 && nextZ < CAVE.entranceZ + 1.2 && nextZ > CAVE.tunnelEndZ - 2) {
+          nextX = state.player.x;
+          nextZ = state.player.z;
+        }
+      }
+
+      // Uzun mağara yan kaya duvarları sınırlandırması
+      if (nextZ < CAVE.entranceZ && nextZ > CAVE.tunnelEndZ) {
+        if (Math.abs(nextX - CAVE.entranceX) > 2.4) {
+          nextX = state.player.x;
+        }
+      }
+      if (nextZ <= CAVE.tunnelEndZ - 2.6 && Math.abs(nextX - CAVE.entranceX) < 6.0) {
+        nextZ = state.player.z;
+      }
+
+      const hScale = 1 + (HOUSE.level - 1) * 0.18;
+      const halfD = 2.3 * hScale;
+      if (!HOUSE.doorOpen) {
+        if (Math.abs(nextX - HOUSE.x) < 1.2 && Math.abs(nextZ - (HOUSE.z + halfD + 0.05)) < 0.7) {
+          nextX = state.player.x;
+          nextZ = state.player.z;
+        }
+      }
+
+      state.player.x = nextX;
+      state.player.z = nextZ;
+      state.player.rotY = Math.atan2(-vx, -vz);
+      state.player.walkCycle += dt * 11;
+    }
+
+    if (state.player.y > 0 || state.player.vy > 0) {
+      state.player.y += state.player.vy * dt;
+      state.player.vy -= 18.5 * dt;
+      if (state.player.y <= 0) { state.player.y = 0; state.player.vy = 0; }
+    }
+    if (state.player.swing > 0) state.player.swing = Math.max(0, state.player.swing - dt * 3.8);
+    if (state.player.invuln > 0) state.player.invuln = Math.max(0, state.player.invuln - dt);
+
+    for (const t of state.trees) {
+      if (t.hp <= 0) { t.respawn -= dt; if (t.respawn <= 0) t.hp = t.maxHp; }
+    }
+    for (const rk of state.rocks) {
+      if (rk.hp <= 0) { rk.respawn -= dt; if (rk.respawn <= 0) rk.hp = rk.maxHp; }
+    }
+    for (const r of state.rabbits) {
+      if (!r.alive) {
+        r.respawn -= dt;
+        if (r.respawn <= 0) { r.alive = true; r.x = (Math.random()-0.5)*32; r.z = (Math.random()-0.5)*32; }
+        continue;
+      }
+      r.timer -= dt;
+      if (r.timer <= 0) { r.timer = 1.4 + Math.random()*1.8; r.rotY = Math.random() * Math.PI * 2; }
+      const speed = state.huntActiveTimer > 0 ? 3.2 : 2.2;
+      r.hop += dt * (state.huntActiveTimer > 0 ? 13 : 9);
+      r.x = Math.max(-36, Math.min(36, r.x - Math.sin(r.rotY)*speed*dt));
+      r.z = Math.max(-36, Math.min(36, r.z - Math.cos(r.rotY)*speed*dt));
+    }
+
+    // Kurtarılan Emoji Yoldaşlar (Max 4)
+    const night = isNightTime();
+    for (let idx = 0; idx < state.helpers.length; idx++) {
+      const h = state.helpers[idx];
+      if (h.swing > 0) h.swing = Math.max(0, h.swing - dt * 3.5);
+      if (h.huntCd > 0) h.huntCd = Math.max(0, h.huntCd - dt);
+
+      const dangerNearby = state.boss || state.zombies.some(z => !z.isCaveZombie && Math.hypot(z.x - h.x, z.z - h.z) < 12);
+      if (night && !dangerNearby) {
+        const bedX = -3.8 + (idx % 2) * 1.8;
+        const bedZ = -5.2 + Math.floor(idx / 2) * 1.6;
+        const dx = bedX - h.x, dz = bedZ - h.z, d = Math.hypot(dx, dz);
+        if (d > 0.45) {
+          h.rotY = Math.atan2(-dx, -dz);
+          h.x += (dx / d) * 3.5 * dt;
+          h.z += (dz / d) * 3.5 * dt;
+          h.walkCycle += dt * 8;
+        }
+        h.sleeping = d <= 0.65;
+        continue;
+      }
+      h.sleeping = false;
+
+      if (state.boss && Math.hypot(state.boss.x - h.x, state.boss.z - h.z) < 28) {
+        const dx = state.boss.x - h.x, dz = state.boss.z - h.z;
+        const d = Math.hypot(dx, dz) || 1;
+        h.rotY = Math.atan2(-dx, -dz);
+        if (d > 2.4) {
+          h.x += (dx / d) * 4.5 * dt;
+          h.z += (dz / d) * 4.5 * dt;
+          h.walkCycle += dt * 10;
+        } else if (h.swing === 0) {
+          h.swing = 1.0;
+          damageBoss(18 + (state.toolLevel - 1) * 6);
+        }
+        continue;
+      }
+
+      let targetZombie = null, bestZDist = 24;
+      for (const z of state.zombies) {
+        if (z.isCaveZombie) continue;
+        const d = Math.hypot(z.x - h.x, z.z - h.z);
+        if (d < bestZDist) { bestZDist = d; targetZombie = z; }
+      }
+      if (targetZombie) {
+        const dx = targetZombie.x - h.x, dz = targetZombie.z - h.z;
+        const d = Math.hypot(dx, dz) || 1;
+        h.rotY = Math.atan2(-dx, -dz);
+        if (d > 1.7) {
+          h.x += (dx / d) * 4.6 * dt;
+          h.z += (dz / d) * 4.6 * dt;
+          h.walkCycle += dt * 10;
+        } else if (h.swing === 0) {
+          h.swing = 1.0;
+          targetZombie.hp -= (24 + (state.toolLevel - 1) * 8);
+          if (targetZombie.hp <= 0) {
+            const zi = state.zombies.indexOf(targetZombie);
+            if (zi >= 0) state.zombies.splice(zi, 1);
+            checkWaveComplete();
+          }
+        }
+        continue;
+      }
+
+      if (state.huntActiveTimer > 0) {
+        let targetRabbit = null, bestRDist = 34;
+        for (const r of state.rabbits) {
+          if (r.alive) {
+            const d = Math.hypot(r.x - h.x, r.z - h.z);
+            if (d < bestRDist) { bestRDist = d; targetRabbit = r; }
+          }
+        }
+        if (targetRabbit) {
+          const dx = targetRabbit.x - h.x, dz = targetRabbit.z - h.z;
+          const d = Math.hypot(dx, dz) || 1;
+          h.rotY = Math.atan2(-dx, -dz);
+          if (d > 1.85) {
+            h.x += (dx / d) * 4.8 * dt;
+            h.z += (dz / d) * 4.8 * dt;
+            h.walkCycle += dt * 11;
+          } else if (h.swing === 0 && h.huntCd <= 0) {
+            h.swing = 1.0;
+            h.huntCd = 1.4;
+            targetRabbit.alive = false;
+            targetRabbit.respawn = 20;
+            state.rawMeat += 1;
+            showBanner('🎯 Yoldaşın tavşan avladı! +1 Çiğ Et');
+          }
+          continue;
+        }
+      }
+
+      if (state.wood < 10) {
+        let targetTree = null, bestTDist = 32;
+        for (const t of state.trees) {
+          if (t.hp > 0) {
+            const d = Math.hypot(t.x - h.x, t.z - h.z);
+            if (d < bestTDist) { bestTDist = d; targetTree = t; }
+          }
+        }
+        if (targetTree) {
+          const dx = targetTree.x - h.x, dz = targetTree.z - h.z;
+          const d = Math.hypot(dx, dz) || 1;
+          h.rotY = Math.atan2(-dx, -dz);
+          if (d > 2.1) {
+            h.x += (dx / d) * 4.0 * dt;
+            h.z += (dz / d) * 4.0 * dt;
+            h.walkCycle += dt * 9;
+          } else if (h.swing === 0) {
+            h.swing = 1.0;
+            targetTree.hp -= 1;
+            if (targetTree.hp <= 0) {
+              targetTree.respawn = 28;
+              state.wood += 2;
+              showBanner('👷 Yoldaşın odun kesti! (+2 Odun)');
+            }
+          }
+          continue;
+        }
+      }
+
+      if (state.stone < 8) {
+        let targetRock = null, bestRkDist = 32;
+        for (const rk of state.rocks) {
+          if (rk.hp > 0) {
+            const d = Math.hypot(rk.x - h.x, rk.z - h.z);
+            if (d < bestRkDist) { bestRkDist = d; targetRock = rk; }
+          }
+        }
+        if (targetRock) {
+          const dx = targetRock.x - h.x, dz = targetRock.z - h.z;
+          const d = Math.hypot(dx, dz) || 1;
+          h.rotY = Math.atan2(-dx, -dz);
+          if (d > 2.1) {
+            h.x += (dx / d) * 3.9 * dt;
+            h.z += (dz / d) * 3.9 * dt;
+            h.walkCycle += dt * 9;
+          } else if (h.swing === 0) {
+            h.swing = 1.0;
+            targetRock.hp -= 1;
+            if (targetRock.hp <= 0) {
+              targetRock.respawn = 26;
+              state.stone += 2;
+              showBanner('⛏️ Yoldaşın taş kırdı! (+2 Taş)');
+            }
+          }
+          continue;
+        }
+      }
+
+      const slotAng = (idx / Math.max(1, state.helpers.length)) * Math.PI * 2;
+      const gx = Math.cos(slotAng) * 3.5, gz = Math.sin(slotAng) * 3.5;
+      const dx = gx - h.x, dz = gz - h.z, d = Math.hypot(dx, dz);
+      if (d > 0.6) {
+        h.rotY = Math.atan2(-dx, -dz);
+        h.x += (dx / d) * 3.2 * dt;
+        h.z += (dz / d) * 3.2 * dt;
+        h.walkCycle += dt * 7;
+      }
+    }
+
+    // Zombiler
+    for (const z of state.zombies) {
+      let tx = state.player.x, tz = state.player.z;
+      if (z.isCaveZombie) {
+        const inCave = Math.abs(state.player.x - CAVE.entranceX) < 6 && state.player.z < CAVE.entranceZ + 2 && state.player.z > CAVE.tunnelEndZ - 4;
+        if (!inCave) {
+          tx = z.x;
+          tz = z.z;
+        }
+      }
+      const dx = tx - z.x, dz = tz - z.z;
+      const d = Math.hypot(dx, dz) || 1;
+      z.rotY = Math.atan2(-dx, -dz);
+      z.walk += dt * 7;
+      if (d > 1.45) {
+        z.x += (dx / d) * 3.1 * dt;
+        z.z += (dz / d) * 3.1 * dt;
+      } else if (Math.hypot(state.player.x - z.x, state.player.z - z.z) < 1.8) {
+        z.atkCd -= dt;
+        if (z.atkCd <= 0 && state.player.invuln <= 0) {
+          z.atkCd = 1.1;
+          state.player.invuln = 0.6;
+          state.hp = Math.max(0, state.hp - 12);
+          if (state.hp <= 0) {
+            document.getElementById('ovTitle').textContent = 'Oyun Bitti';
+            document.getElementById('ovDesc').textContent = 'Zombiler kampı ele geçirdi.';
+            document.getElementById('overlayScreen').classList.add('active');
+          }
+        }
+      }
+    }
+
+    // 10. Dalga Boss
+    if (state.boss) {
+      const b = state.boss;
+      const dx = state.player.x - b.x, dz = state.player.z - b.z;
+      const d = Math.hypot(dx, dz) || 1;
+      b.rotY = Math.atan2(-dx, -dz);
+      b.walk += dt * 6;
+      if (d > 2.5) {
+        b.x += (dx / d) * 2.75 * dt;
+        b.z += (dz / d) * 2.75 * dt;
+      } else {
+        b.atkCd -= dt;
+        if (b.atkCd <= 0 && state.player.invuln <= 0) {
+          b.atkCd = 1.25;
+          state.player.invuln = 0.65;
+          state.hp = Math.max(0, state.hp - 22);
+          if (state.hp <= 0) {
+            document.getElementById('ovTitle').textContent = 'Boss Seni Yendi!';
+            document.getElementById('ovDesc').textContent = '10. dalga Kara Dev karşısında düştün.';
+            document.getElementById('overlayScreen').classList.add('active');
+          }
+        }
+      }
+      document.getElementById('bossFill').style.width = Math.max(0, (b.hp / b.maxHp) * 100) + '%';
+    }
+  }
+
+  // --- 3D SAHNE ÇİZİMİ ---
+  function drawEmojiCharacter(x, y, z, rotY, walkCycle, swing, hatColor, isSleeping, isPlayer) {
+    const bounce = isSleeping ? 0 : Math.abs(Math.sin(walkCycle)) * 0.14;
+    const baseY = isSleeping ? 0.45 : y + bounce;
+    const rx = isSleeping ? -Math.PI / 2 : 0;
+
+    drawPart(MESH_SPHERE, [x - Math.cos(rotY)*0.16, baseY + 0.52, z + Math.sin(rotY)*0.16], rotY, rx, [0.36, 0.32, 0.34], [0.98, 0.82, 0.12]);
+    drawPart(MESH_SPHERE, [x + Math.cos(rotY)*0.16, baseY + 0.52, z - Math.sin(rotY)*0.16], rotY, rx, [0.36, 0.32, 0.34], [0.98, 0.82, 0.12]);
+    drawPart(MESH_SPHERE, [x, baseY + 1.05, z], rotY, rx, [0.92, 0.92, 0.92], [1.0, 0.86, 0.15]);
+
+    if (!isSleeping) {
+      const fx = -Math.sin(rotY), fz = -Math.cos(rotY);
+      const rgtX = Math.cos(rotY), rgtZ = -Math.sin(rotY);
+
+      drawPart(MESH_SPHERE, [x + fx*0.42 - rgtX*0.16, baseY + 1.16, z + fz*0.42 - rgtZ*0.16], rotY, 0, [0.13, 0.18, 0.1], [0.1, 0.1, 0.12]);
+      drawPart(MESH_SPHERE, [x + fx*0.42 + rgtX*0.16, baseY + 1.16, z + fz*0.42 + rgtZ*0.16], rotY, 0, [0.13, 0.18, 0.1], [0.1, 0.1, 0.12]);
+      drawPart(MESH_BOX, [x + fx*0.44, baseY + 0.94, z + fz*0.44], rotY, 0, [0.28, 0.06, 0.08], [0.45, 0.15, 0.1]);
+
+      if (hatColor) {
+        drawPart(MESH_BOX, [x, baseY + 1.52, z], rotY, 0, [0.68, 0.12, 0.68], hatColor);
+        drawPart(MESH_BOX, [x, baseY + 1.66, z], rotY, 0, [0.44, 0.24, 0.44], hatColor);
+      }
+
+      const sw = Math.sin(swing * Math.PI) * 1.3;
+      const handX = x + rgtX * 0.56 + fx * (0.25 + sw * 0.35);
+      const handY = baseY + 0.95 - sw * 0.28;
+      const handZ = z + rgtZ * 0.56 + fz * (0.25 + sw * 0.35);
+
+      drawPart(MESH_SPHERE, [handX, handY, handZ], rotY, 0, [0.24, 0.24, 0.24], [0.96, 0.96, 0.98]);
+      drawPart(MESH_SPHERE, [x - rgtX*0.56 + fx*0.2, baseY + 0.95, z - rgtZ*0.56 + fz*0.2], rotY, 0, [0.24, 0.24, 0.24], [0.96, 0.96, 0.98]);
+
+      const showGun = isPlayer && state.equippedWeapon === 'gun' && state.hasGun;
+      if (showGun) {
+        drawPart(MESH_BOX, [handX + fx*0.28, handY + 0.06, handZ + fz*0.28], rotY, 0, [0.14, 0.16, 0.68], [0.2, 0.24, 0.3]);
+        drawPart(MESH_BOX, [handX + fx*0.45, handY + 0.14, handZ + fz*0.45], rotY, 0, [0.1, 0.08, 0.35], [0.95, 0.45, 0.15]);
+      } else {
+        const axeHeadColor = state.toolLevel >= 3 ? [0.35, 0.85, 1.0] : (state.toolLevel === 2 ? [0.95, 0.78, 0.25] : [0.75, 0.8, 0.86]);
+        drawPart(MESH_BOX, [handX + fx*0.25, handY + 0.22 - sw*0.2, handZ + fz*0.25], rotY, -0.4 + sw, [0.07, 0.75, 0.07], [0.52, 0.31, 0.14]);
+        drawPart(MESH_BOX, [handX + fx*0.42, handY + 0.48 - sw*0.35, handZ + fz*0.42], rotY, -0.4 + sw, [0.09, 0.25, 0.34], axeHeadColor);
+      }
+
+      const step = Math.sin(walkCycle) * 0.22;
+      drawPart(MESH_BOX, [x - rgtX*0.22 + fx*step, y + 0.16, z - rgtZ*0.22 + fz*step], rotY, 0, [0.24, 0.2, 0.38], [0.92, 0.22, 0.22]);
+      drawPart(MESH_BOX, [x + rgtX*0.22 - fx*step, y + 0.16, z + rgtZ*0.22 - fz*step], rotY, 0, [0.24, 0.2, 0.38], [0.92, 0.22, 0.22]);
+    }
+  }
+
+  function render() {
+    const w = canvas.clientWidth, h = canvas.clientHeight;
+    const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+    if (canvas.width !== Math.floor(w * dpr) || canvas.height !== Math.floor(h * dpr)) {
+      canvas.width = Math.floor(w * dpr);
+      canvas.height = Math.floor(h * dpr);
+      gl.viewport(0, 0, canvas.width, canvas.height);
+    }
+
+    const dayFactor = Math.max(0.15, Math.sin(((state.timeOfDay - 6) / 12) * Math.PI));
+    const skyR = 0.06 + dayFactor * 0.42;
+    const skyG = 0.09 + dayFactor * 0.62;
+    const skyB = 0.18 + dayFactor * 0.76;
+
+    gl.clearColor(skyR, skyG, skyB, 1.0);
+    gl.enable(gl.DEPTH_TEST);
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+
+    const p = state.player;
+    const fx = -Math.sin(state.camYaw), fz = -Math.cos(state.camYaw);
+    let eye, target;
+    if (state.firstPerson) {
+      eye = [p.x, p.y + 1.38, p.z];
+      target = [p.x + fx * 6, p.y + 1.38 - Math.sin(state.camPitch) * 4, p.z + fz * 6];
+    } else {
+      const dist = 6.2;
+      const camH = 2.8 + Math.sin(state.camPitch) * 3.8;
+      eye = [p.x - fx * dist, p.y + camH, p.z - fz * dist];
+      target = [p.x + fx * 1.5, p.y + 1.1, p.z + fz * 1.5];
+    }
+
+    gl.uniformMatrix4fv(loc.uProj, false, Mat4.perspective(1.05, canvas.width / canvas.height, 0.15, 160));
+    gl.uniformMatrix4fv(loc.uView, false, Mat4.lookAt(eye, target, [0, 1, 0]));
+    gl.uniform3fv(loc.uSunDir, [0.45, 0.82, 0.35]);
+    gl.uniform3fv(loc.uSunColor, [dayFactor * 0.95, dayFactor * 0.92, dayFactor * 0.85]);
+    gl.uniform3fv(loc.uAmbient, [0.22 + dayFactor*0.25, 0.24 + dayFactor*0.26, 0.32 + dayFactor*0.24]);
+    gl.uniform3fv(loc.uFirePos, [0, 0.8, 0]);
+    gl.uniform1f(loc.uFireIntensity, (state.fire / 100) * (2.6 + Math.sin(performance.now()*0.015)*0.3));
+    gl.uniform3fv(loc.uFogColor, [skyR, skyG, skyB]);
+
+    // Zemin & Kamp Meydanı
+    drawPart(MESH_BOX, [0, -0.5, 0], 0, 0, [145, 1, 145], [0.22, 0.52, 0.24]);
+    drawPart(MESH_BOX, [0, 0.01, 0], 0, 0, [13, 0.04, 13], [0.46, 0.38, 0.28]);
+
+    // Uzak ve Uzun 3D Mağara Tüneli (z: -33 -> -56)
+    const tunnelMidZ = (CAVE.tunnelStartZ + CAVE.tunnelEndZ) * 0.5;
+    const tunnelLen = Math.abs(CAVE.tunnelEndZ - CAVE.tunnelStartZ) + 4;
+    drawPart(MESH_BOX, [CAVE.entranceX, 0.02, tunnelMidZ], 0, 0, [6.4, 0.05, tunnelLen], [0.18, 0.17, 0.21]);
+    for (let z = CAVE.tunnelStartZ; z >= CAVE.tunnelEndZ; z -= 6.0) {
+      drawPart(MESH_SPHERE, [CAVE.entranceX - 3.2, 2.0, z], 0, 0, [3.4, 4.2, 5.8], [0.28, 0.27, 0.32]);
+      drawPart(MESH_SPHERE, [CAVE.entranceX + 3.2, 2.0, z], 0, 0, [3.4, 4.2, 5.8], [0.28, 0.27, 0.32]);
+      drawPart(MESH_SPHERE, [CAVE.entranceX, 3.8, z], 0, 0, [6.8, 2.8, 5.8], [0.24, 0.23, 0.28]);
+    }
+    // Mağaranın en sonundaki arka kaya duvarı
+    drawPart(MESH_SPHERE, [CAVE.entranceX, 2.2, CAVE.tunnelEndZ - 2.2], 0, 0, [7.6, 5.2, 3.6], [0.22, 0.21, 0.26]);
+
+    // 10. Dalga Boss yenilmeden mağara girişi kaya bariyerle kapalı
+    if (!CAVE.unlocked) {
+      drawPart(MESH_BOX, [CAVE.entranceX, 1.6, CAVE.entranceZ], 0, 0, [5.4, 3.2, 1.1], [0.45, 0.18, 0.18]);
+    }
+
+    // Kamp Ateşi
+    drawPart(MESH_BOX, [0, 0.14, 0], 0.4, 0, [1.2, 0.22, 0.26], [0.38, 0.22, 0.1]);
+    drawPart(MESH_BOX, [0, 0.14, 0], -0.4, 0, [1.2, 0.22, 0.26], [0.38, 0.22, 0.1]);
+    if (state.fire > 2) {
+      const fScale = (state.fire / 100) * (0.65 + Math.sin(performance.now()*0.02)*0.12);
+      drawPart(MESH_SPHERE, [0, 0.45, 0], 0, 0, [fScale, fScale*1.4, fScale], [1.0, 0.55, 0.1]);
+    }
+
+    // 3D Av & Üretim Masası
+    drawPart(MESH_BOX, [CRAFT_TABLE.x, 0.56, CRAFT_TABLE.z], 0, 0, [2.0, 0.15, 1.25], [0.58, 0.36, 0.17]);
+    for (const [lx, lz] of [[-0.85,-0.48],[0.85,-0.48],[-0.85,0.48],[0.85,0.48]]) {
+      drawPart(MESH_BOX, [CRAFT_TABLE.x + lx, 0.27, CRAFT_TABLE.z + lz], 0, 0, [0.12, 0.54, 0.12], [0.35, 0.22, 0.1]);
+    }
+    const tableAccent = state.huntActiveTimer > 0 ? [0.95, 0.25, 0.2] : [0.95, 0.78, 0.22];
+    drawPart(MESH_BOX, [CRAFT_TABLE.x, 0.67, CRAFT_TABLE.z], 0.25, 0, [0.6, 0.08, 0.36], tableAccent);
+
+    // Ana 3D Ev, Yatak ve Menteşeli Kapı
+    const hScale = 1 + (HOUSE.level - 1) * 0.18;
+    drawPart(MESH_BOX, [HOUSE.x, 1.5 * hScale, HOUSE.z], 0, 0, [5.2 * hScale, 3.0 * hScale, 4.6 * hScale], [0.68, 0.52, 0.36]);
+    drawPart(MESH_BOX, [HOUSE.x, 3.45 * hScale, HOUSE.z], 0, 0, [5.9 * hScale, 0.95, 5.3 * hScale], [0.58, 0.18, 0.16]);
+    drawPart(MESH_BOX, [HOUSE.x + 0.5, 0.25, HOUSE.z + 0.2], 0, 0, [1.4, 0.4, 2.2], [0.85, 0.88, 0.95]);
+    drawPart(MESH_BOX, [HOUSE.x + 0.5, 0.5, HOUSE.z - 0.5], 0, 0, [1.1, 0.22, 0.5], [0.95, 0.3, 0.3]);
+
+    const halfD = 2.3 * hScale;
+    const hingeX = HOUSE.x - 0.55, hingeZ = HOUSE.z + halfD + 0.02;
+    const doorLen = 1.15;
+    const midX = hingeX + Math.cos(HOUSE.doorAngle) * (doorLen * 0.5);
+    const midZ = hingeZ + Math.sin(HOUSE.doorAngle) * (doorLen * 0.5);
+    drawPart(MESH_BOX, [midX, 1.05, midZ], -HOUSE.doorAngle, 0, [doorLen, 2.0, 0.14], [0.42, 0.24, 0.1]);
+
+    // İnşa Edilen Yeni 3D Evler
+    for (const eh of state.extraHouses) {
+      drawPart(MESH_BOX, [eh.x, 1.35, eh.z], 0, 0, [4.4, 2.7, 4.0], eh.color);
+      drawPart(MESH_BOX, [eh.x, 3.05, eh.z], 0, 0, [5.0, 0.85, 4.6], [0.28, 0.42, 0.65]);
+    }
+
+    // Ağaçlar & Taşlar
+    for (const t of state.trees) {
+      if (t.hp > 0) {
+        drawPart(MESH_BOX, [t.x, 1.3, t.z], 0, 0, [0.65, 2.6, 0.65], [0.42, 0.26, 0.13]);
+        drawPart(MESH_SPHERE, [t.x, 3.2, t.z], 0, 0, [2.7, 2.5, 2.7], [0.14, 0.48, 0.18]);
+      } else {
+        drawPart(MESH_BOX, [t.x, 0.25, t.z], 0, 0, [0.7, 0.5, 0.7], [0.45, 0.28, 0.14]);
+      }
+    }
+    for (const rk of state.rocks) {
+      if (rk.hp > 0) {
+        drawPart(MESH_SPHERE, [rk.x, rk.s*0.42, rk.z], 0.5, 0, [rk.s*1.45, rk.s*1.05, rk.s*1.25], [0.54, 0.56, 0.6]);
+      }
+    }
+
+    // Tavşanlar
+    for (const r of state.rabbits) {
+      if (!r.alive) continue;
+      const hy = Math.abs(Math.sin(r.hop)) * 0.28;
+      drawPart(MESH_SPHERE, [r.x, 0.28 + hy, r.z], r.rotY, 0, [0.45, 0.4, 0.62], [0.94, 0.92, 0.9]);
+      drawPart(MESH_BOX, [r.x - 0.1, 0.62 + hy, r.z], r.rotY, 0, [0.08, 0.34, 0.08], [0.95, 0.8, 0.82]);
+      drawPart(MESH_BOX, [r.x + 0.1, 0.62 + hy, r.z], r.rotY, 0, [0.08, 0.34, 0.08], [0.95, 0.8, 0.82]);
+    }
+
+    // Kurtarılacak Yoldaş Adayı
+    if (state.rescueCandidate) {
+      const rc = state.rescueCandidate;
+      drawEmojiCharacter(rc.x, 0, rc.z, performance.now()*0.002, 0, 0, [0.2, 0.9, 0.9], false, false);
+      drawPart(MESH_BOX, [rc.x, 2.2 + Math.sin(performance.now()*0.006)*0.2, rc.z], 0, 0, [0.22, 0.7, 0.22], [1.0, 0.85, 0.1]);
+    }
+
+    // Kurtarılan Aktif Emoji Yoldaşlar (Max 4)
+    for (const h of state.helpers) {
+      drawEmojiCharacter(h.x, 0, h.z, h.rotY, h.walkCycle, h.swing, h.hatColor, !!h.sleeping, false);
+    }
+
+    // Ana Karakter
+    if (!state.firstPerson) {
+      drawEmojiCharacter(p.x, p.y, p.z, p.rotY, p.walkCycle, p.swing, null, state.sleeping, true);
+    }
+
+    // Silah Mermi İzleri
+    for (const tr of state.tracers) {
+      const mx = (tr.x1 + tr.x2) * 0.5, mz = (tr.z1 + tr.z2) * 0.5;
+      const len = Math.hypot(tr.x2 - tr.x1, tr.z2 - tr.z1);
+      const ang = Math.atan2(-(tr.x2 - tr.x1), -(tr.z2 - tr.z1));
+      drawPart(MESH_BOX, [mx, 1.15, mz], ang, 0, [0.06, 0.06, len], [1.0, 0.88, 0.25]);
+    }
+
+    // Zombiler
+    for (const z of state.zombies) {
+      const wb = Math.abs(Math.sin(z.walk)) * 0.1;
+      const zfx = -Math.sin(z.rotY), zfz = -Math.cos(z.rotY);
+      const zrx = Math.cos(z.rotY), zrz = -Math.sin(z.rotY);
+      const bodyCol = z.isCaveZombie ? [0.32, 0.24, 0.46] : [0.28, 0.56, 0.3];
+      const headCol = z.isCaveZombie ? [0.46, 0.36, 0.62] : [0.35, 0.68, 0.36];
+      drawPart(MESH_BOX, [z.x, 0.95 + wb, z.z], z.rotY, 0, [0.75, 1.2, 0.45], bodyCol);
+      drawPart(MESH_SPHERE, [z.x, 1.82 + wb, z.z], z.rotY, 0, [0.68, 0.68, 0.68], headCol);
+      drawPart(MESH_BOX, [z.x - zrx*0.45 + zfx*0.4, 1.25 + wb, z.z - zrz*0.45 + zfz*0.4], z.rotY, 0, [0.2, 0.2, 0.78], headCol);
+      drawPart(MESH_BOX, [z.x + zrx*0.45 + zfx*0.4, 1.25 + wb, z.z + zrz*0.45 + zfz*0.4], z.rotY, 0, [0.2, 0.2, 0.78], headCol);
+    }
+
+    // 10. Dalga Dev Boss
+    if (state.boss) {
+      const b = state.boss;
+      const bb = Math.abs(Math.sin(b.walk)) * 0.16;
+      const bfx = -Math.sin(b.rotY), bfz = -Math.cos(b.rotY);
+      const brx = Math.cos(b.rotY), brz = -Math.sin(b.rotY);
+      drawPart(MESH_BOX, [b.x, 1.85 + bb, b.z], b.rotY, 0, [1.9, 2.5, 1.1], [0.45, 0.12, 0.16]);
+      drawPart(MESH_SPHERE, [b.x, 3.6 + bb, b.z], b.rotY, 0, [1.55, 1.55, 1.55], [0.78, 0.18, 0.18]);
+      drawPart(MESH_BOX, [b.x - brx*1.1 + bfx*0.8, 2.4 + bb, b.z - brz*1.1 + bfz*0.8], b.rotY, 0, [0.45, 0.45, 1.6], [0.65, 0.15, 0.18]);
+      drawPart(MESH_BOX, [b.x + brx*1.1 + bfx*0.8, 2.4 + bb, b.z + brz*1.1 + bfz*0.8], b.rotY, 0, [0.45, 0.45, 1.6], [0.65, 0.15, 0.18]);
+    }
+
+    // HUD Güncelle
+    document.getElementById('hpFill').style.width = state.hp + '%';
+    document.getElementById('hungerFill').style.width = state.hunger + '%';
+    document.getElementById('fireFill').style.width = state.fire + '%';
+    const hr = String(Math.floor(state.timeOfDay)).padStart(2, '0');
+    const mn = String(Math.floor((state.timeOfDay % 1) * 60)).padStart(2, '0');
+    const icon = isNightTime() ? '🌙' : '☀️';
+    document.getElementById('txtTime').textContent = `${icon} Gün ${state.day} - ${hr}:${mn}`;
+    document.getElementById('txtInv').textContent = `🪵 ${state.wood}  🪨 ${state.stone}  🥩 ${state.rawMeat}  🍖 ${state.cookedMeat}`;
+    const eqLabel = (state.equippedWeapon === 'gun' && state.hasGun) ? '🔫 Silah' : `🪓 Balta Sv.${state.toolLevel}`;
+    document.getElementById('txtEquip').textContent = eqLabel;
+    document.getElementById('txtCave').textContent = CAVE.unlocked ? (state.hasGun ? '🔓 Mağara (Silah Alındı)' : '🔓 Mağara (Açık!)') : '🔒 Mağara (Boss Sonrası)';
+    const waveInfo = state.bossDefeated ? 'Tamam' : (state.waveActive ? (state.boss ? 'BOSS' : 'Aktif') : `${Math.ceil(state.autoWaveTimer)}s`);
+    document.getElementById('txtWave').textContent = `🧟 Dalga ${state.wave}/${BOSS_WAVE} (${waveInfo})`;
+    document.getElementById('txtHelpers').textContent = `👷 Yoldaş: ${state.helpers.length}/${MAX_HELPERS}`;
+    document.getElementById('btnAttack').innerHTML = (state.equippedWeapon === 'gun' && state.hasGun) ? '<span>🔫</span>Ateş' : '<span>🪓</span>Vur';
+  }
+
+  function loop(now) {
+    const dt = Math.min(0.05, (now - lastTime) / 1000);
+    lastTime = now;
+    update(dt);
+    render();
+    requestAnimationFrame(loop);
+  }
+  requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>
